@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Zenus AI</title>
+<style>
+  * { box-sizing: border-box; font-family: sans-serif; }
+  body { margin: 0; background: #0f172a; color: #f8fafc; padding: 16px; }
+  .container { max-width: 600px; margin: 0 auto; }
+  h1 { text-align: center; color: #38bdf8; margin-bottom: 4px; }
+  .sub { text-align: center; font-size: 13px; color: #94a3b8; margin-bottom: 16px; }
+  .tabs { display: flex; gap: 6px; margin-bottom: 14px; }
+  .tab { flex: 1; padding: 10px; background: #1e293b; border: 1px solid #334155; color: #cbd5e1; border-radius: 10px; cursor: pointer; font-weight: bold; text-align: center; font-size: 13px; }
+  .tab.active { background: #0284c7; color: #fff; border-color: #38bdf8; }
+  .card { background: #1e293b; border-radius: 14px; padding: 16px; border: 1px solid #334155; display: none; }
+  .card.active { display: block; }
+  textarea, input { width: 100%; padding: 12px; border-radius: 10px; border: 1px solid #475569; background: #0f172a; color: #fff; font-size: 15px; margin-bottom: 12px; }
+  button { width: 100%; padding: 13px; border: none; border-radius: 10px; background: #0284c7; color: #fff; font-size: 16px; font-weight: bold; cursor: pointer; }
+  .out { margin-top: 14px; padding: 14px; background: #0f172a; border-radius: 10px; border-left: 4px solid #38bdf8; white-space: pre-wrap; font-size: 14px; line-height: 1.5; }
+  .log { background: #0f172a; padding: 10px; border-radius: 8px; margin-bottom: 8px; border: 1px solid #334155; font-size: 13px; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>🧠 Zenus AI</h1>
+  <div class="sub">Математика • Физика • Фото • Поиск в сети</div>
+  <div class="tabs">
+    <div class="tab active" onclick="st(0)">💬 Чат</div>
+    <div class="tab" onclick="st(1)">📷 Фото</div>
+    <div class="tab" onclick="st(2)">🎓 Обучить</div>
+    <div class="tab" onclick="st(3)">🔒 Админка</div>
+  </div>
+  <div class="card active" id="t0">
+    <textarea id="qi" rows="3" placeholder="Введи задачу или вопрос (например: реши 3x + 5 = 20 или когда была полтавская битва)"></textarea>
+    <button onclick="ask()">Решить / Найти ответ</button>
+    <div class="out" id="co">Здесь появится ответ...</div>
+  </div>
+  <div class="card" id="t1">
+    <input type="file" id="ii" accept="image/*" capture="environment">
+    <button onclick="photo()">Распознать уравнение с фото</button>
+    <div class="out" id="po">Сфотографируй уравнение крупно на белом листе...</div>
+  </div>
+  <div class="card" id="t2">
+    <textarea id="li" rows="4" placeholder="Вставь параграф из учебника..."></textarea>
+    <button onclick="learn()">Запомнить в память ИИ</button>
+    <div class="out" id="lo">Статус...</div>
+  </div>
+  <div class="card" id="t3">
+    <input type="password" id="ap" placeholder="Пароль (по умолчанию: 1234)">
+    <button onclick="logs()">Показать историю всех запросов</button>
+    <div id="al" style="margin-top:12px;"></div>
+  </div>
+</div>
+<script>
+const DB = "https://firebaseio.com";
+const PASS = "1234";
+let kb = JSON.parse(localStorage.getItem('zkb') || 'null') || [
+  "Северная война длилась с 1700 по 1721 год между Россией и Швецией за выход к Балтийскому морю.",
+  "Полтавская битва произошла 27 июня 1709 года и стала переломным моментом в Северной войне.",
+  "Комедию Ревизор написал Николай Васильевич Гоголь в 1835 году.",
+  "Петр Первый создал регулярную армию и флот, основал Санкт-Петербург и ввел Табель о рангах."
+];
+function st(n) {
+  document.querySelectorAll('.tab').forEach((e, i) => e.classList.toggle('active', i === n));
+  document.querySelectorAll('.card').forEach((e, i) => e.classList.toggle('active', i === n));
+}
+function tok(t) { return (t.toLowerCase().match(/[а-яёa-z0-9]+/g) || []); }
+function math(t) {
+  const nums = (t.match(/\d+(\.\d+)?/g) || []).map(Number);
+  const low = t.toLowerCase();
+  if (!t.includes('=')) {
+    if (nums.length < 2) return "❌ Недостаточно чисел в условии.";
+    const [a, b] = nums;
+    if (low.includes('скорост')) return `🧮 Скорость: v = S / t = ${a} / ${b} = ${(a/b).toFixed(2)}`;
+    if (low.includes('путь') || low.includes('расстоян')) return `🧮 Путь: S = v * t = ${a} * ${b} = ${(a*b).toFixed(2)}`;
+    if (low.includes('тока') || low.includes('ом')) return `🧮 Закон Ома: I = U / R = ${a} / ${b} = ${(a/b).toFixed(2)} А`;
+    if (low.includes('плотност')) return `🧮 Плотность: ρ = m / V = ${a} / ${b} = ${(a/b).toFixed(2)}`;
+    return "Уточни, что найти (скорость, путь, силу тока, плотность).";
+  }
+  const m = t.replace(/\s+/g, '').toLowerCase().match(/([0-9x+\-]+)=([0-9x+\-]+)/);
+  if (!m) return "Запиши уравнение проще, например: 3x + 5 = 20";
+  const side = s => {
+    let x = 0, c = 0;
+    (s.match(/[+\-]?[^+\-]+/g) || []).forEach(v => {
+      if (v.includes('x')) { let k = v.replace('x',''); x += (k===''||k==='+') ? 1 : (k==='-' ? -1 : parseFloat(k)); }
+      else c += parseFloat(v);
+    });
+    return {x, c};
+  };
+  const L = side(m[1]), R = side(m[2]), tx = L.x - R.x, tc = R.c - L.c;
+  if (tx === 0) return tc === 0 ? "✅ Бесконечно много решений" : "❌ Решений нет";
+  const ans = tc / tx;
+  return `📌 Уравнение: ${m[1]} = ${m[2]}\n1️⃣ Переносим: ${tx}x = ${tc}\n✅ Ответ: x = ${Number.isInteger(ans) ? ans : ans.toFixed(3)}`;
+}
+async function hum(q) {
+  const qw = new Set(tok(q));
+  let bp = "", bs = 0;
+  kb.forEach(p => {
+    let m = 0; tok(p).forEach(w => { if (qw.has(w)) m++; });
+    let s = m / Math.max(1, qw.size);
+    if (s > bs) { bs = s; bp = p; }
+  });
+  if (bs >= 0.4 && bp) return `📖 Из памяти (${(bs*100).toFixed(0)}%):\n-> ${bp}`;
+  try {
+    const r = await fetch("https://wikipedia.org" + encodeURIComponent(q) + "&format=json&origin=*&srlimit=2").then(x => x.json());
+    const it = r?.query?.search?.[0];
+    if (it) {
+      const f = `${it.title}: ${it.snippet.replace(/<[^>]+>/g, '')}`;
+      kb.push(f); localStorage.setItem('zkb', JSON.stringify(kb));
+      return `🌐 Найдено в интернете:\n-> ${f}`;
+    }
+  } catch (e) {}
+  return "❌ Ответ не найден.";
+}
+async function logFB(q, a) {
+  try {
+    await fetch(DB + "/logs.json", {
+      method: "POST",
+      body: JSON.stringify({ q, a, time: new Date().toLocaleString("ru-RU") })
+    });
+  } catch (e) {}
+}
+async function ask() {
+  const q = document.getElementById('qi').value.trim();
+  const out = document.getElementById('co');
+  if (!q) return;
+  out.textContent = "⏳ Думаю...";
+  const isM = q.includes('=') || ((q.match(/\d+/g)||[]).length >= 2 && /скорост|путь|тока|плотност/i.test(q));
+  const ans = isM ? math(q) : await hum(q);
+  out.textContent = ans;
+  logFB(q, ans);
+}
+function learn() {
+  const t = document.getElementById('li').value.trim();
+  if (t.length < 5) return;
+  kb.push(t); localStorage.setItem('zkb', JSON.stringify(kb));
+  document.getElementById('lo').textContent = `✅ Запомнено! В базе: ${kb.length}`;
+  document.getElementById('li').value = "";
+}
+async function photo() {
+  const f = document.getElementById('ii').files[0];
+  const out = document.getElementById('po');
+  if (!f) { out.textContent = "Выбери фото!"; return; }
+  out.textContent = "👁️ Распознаю...";
+  if (!window.Tesseract) {
+    await new Promise(res => { const s = document.createElement('script'); s.src = "https://jsdelivr.net"; s.onload = res; document.head.appendChild(s); });
+  }
+  const w = await Tesseract.createWorker('eng');
+  await w.setParameters({ tessedit_char_whitelist: '0123456789xX+-=()' });
+  const ret = await w.recognize(f);
+  await w.terminate();
+  const txt = ret.data.text.replace(/\s+/g, '');
+  const ans = math(txt);
+  out.textContent = `👁️ Прочитано: ${txt}\n\n${ans}`;
+  logFB("[ФОТО] " + txt, ans);
+}
+async function logs() {
+  const p = document.getElementById('ap').value;
+  const box = document.getElementById('al');
+  if (p !== PASS) { box.innerHTML = "<div class='out'>❌ Неверный пароль!</div>"; return; }
+  box.innerHTML = "⏳ Загружаю...";
+  const d = await fetch(DB + "/logs.json").then(r => r.json());
+  if (!d) { box.innerHTML = "<div class='out'>Пока пусто.</div>"; return; }
+  box.innerHTML = Object.values(d).reverse().map(x => `<div class='log'><small style='color:#38bdf8'>${x.time}</small><br><b>❓ ${x.q}</b><br>${x.a}</div>`).join('');
+}
+</script>
+</body>
+</html>
